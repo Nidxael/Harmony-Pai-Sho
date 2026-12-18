@@ -1218,7 +1218,7 @@ window.PAI_MANIFEST = {
     bot: 39,       // aprendizaje, bots v1/v2, niveles, worker, calibrador
     ui: 35,          // tablero en pantalla, arrastre, ayuda, manual, paneles
     online: 19,       // salas, hub, conexión PeerJS, chats
-    analizador: 26,   // análisis de partidas, informes, biblioteca, exportación
+    analizador: 27,   // análisis de partidas, informes, biblioteca, exportación
     core: 1,         // historial de cambios (changelog)
     datos: 6         // imágenes incrustadas
   },
@@ -7983,11 +7983,12 @@ function anForcedConfirmed(p, plan, start, W, strict){
     b2setupTurn(opp); B2_ME = opp; B2_PLY = 0; B2_THREATS = null;
     const th = b2findThreats(opp, W, undefined);
     if(th.length === 0) return false;                        // sin amenaza inmediata de anillo no hay victoria forzada «a una jugada»
-    const def = b2defenseSearch(opp, post, W, Date.now() + (strict ? 20000 : 4000));
+    const def = b2defenseSearch(opp, post, W, Date.now() + (strict ? 20000 : 6000));
     if(def) return false;                                    // si el rival tiene alguna defensa, no es forzada
-    // modo estricto (victoria «silenciosa» detectada sin ayuda de la búsqueda): «sin defensa» solo vale si se enumeraron TODOS los turnos del rival y se comprobaron TODAS las
-    // paradas que sobrevivían al filtro rápido; un corte por tiempo o por tope no demuestra nada.
-    if(strict && B2_DEF && (B2_DEF.cut || B2_DEF.checked < B2_DEF.surv)) return false;
+    // «sin defensa» solo vale si se enumeraron TODOS los turnos del rival y se comprobaron TODAS las paradas que sobrevivían al filtro rápido; un corte por tiempo o por tope
+    // no demuestra nada. (18-dic, partida 14-dic n.º 4, R7: la versión anterior solo lo exigía en modo estricto y daba por «forzada» una victoria con 25 de 600 paradas
+    // comprobadas, ni siquiera con 240 s; la victoria no estaba demostrada.)
+    if(B2_DEF && (B2_DEF.cut || B2_DEF.checked < B2_DEF.surv)) return false;
     return true;
   }catch(e){ return false; }
   finally{ B2_THREATS = sf[0]; B2_ME = sf[1]; B2_PLY = sf[2]; b2restore(start); state.turn = p; }
@@ -8016,7 +8017,9 @@ function anForcedLossConfirmed(p, plan, start, W, cfg, depth){
     const th = b2findThreats(p, W, undefined);
     if(th.length === 0) return false;                        // sin amenaza inmediata no se puede confirmar una derrota «a una jugada»
     const def = b2defenseSearch(p, post, W, Date.now() + 8000);
-    return !def;                                             // si p tiene alguna defensa, la derrota no es forzada
+    if(def) return false;                                    // si p tiene alguna defensa, la derrota no es forzada
+    if(B2_DEF && (B2_DEF.cut || B2_DEF.checked < B2_DEF.surv)) return false;   // sin enumerar todas las defensas no se demuestra la derrota
+    return true;
   }catch(e){ return false; }
   finally{ B2_THREATS = sf[0]; B2_ME = sf[1]; B2_PLY = sf[2]; B2_DEADLINE = sf[3]; B2_ABORTED = sf[4]; b2restore(start); state.turn = p; }
 }
@@ -11233,6 +11236,10 @@ const APP_MODULES = PAI_MANIFEST.modulos;
 const APP_MODULE_VERSIONS = PAI_MANIFEST.versiones;
 const APP_VERSION = APP_MODULES.map(function(m){ return APP_MODULE_VERSIONS[m]; }).join('-');
 const APP_CHANGELOG = [
+  {v: 'módulos 21-39-35-19-27', d: '2026-12-18', items: [
+    'Analizador: corregidas las «victorias forzadas» falsas. El verificador daba por forzada una victoria si no hallaba defensa en el tiempo disponible aunque la enumeración de defensas del rival estuviera cortada. Ahora solo se declara forzada (o forzada la derrota) cuando se han enumerado todas las defensas; si no, se marca como «no verificada» y se revalúa con menos profundidad.',
+    'Caso que lo destapó: ronda 7 de la cuarta partida de prueba (T13), donde el analizador marcaba un fallo grave por una victoria que no estaba demostrada.'
+  ]},
   {v: 'módulos 21-39-35-19-26', d: '2026-12-18', items: [
     'Alcances nuevos (movimiento y línea de visión a la vez): Dragón 3, Bisonte 4, Tejón 4 (Koi 3, ya hecho). Prueba pedida por el usuario; si no funciona se vuelve atrás.',
     'Dragón y Bisonte afectan ahora a TODAS las fichas de cada línea dentro de su alcance, también las tapadas por otra (se mueven a la vez; el Dragón empuja la cadena entera, el Bisonte la atrae entera). Si cualquiera no tiene aterrizaje legal (casilla ocupada o fuera del tablero, jardín ilegal, Dahlia sin vecina), el efecto no se activa. El Bisonte sigue sin activarse con fichas adyacentes.',
